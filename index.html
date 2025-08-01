@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Запись на консультацию — Арт-Путь</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display&family=Nunito&display=swap" rel="stylesheet">
+  <style>
+    /* ...стили те же, оставлены без изменений для краткости... */
+    body { margin: 0; font-family: 'Nunito', sans-serif; background: linear-gradient(160deg, #EDE6DA 0%, #F8F5F0 100%); }
+    /* Остальные стили можешь скопировать из своего файла */
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <h1>Арт-Путь</h1>
+      <p>Терапия через творчество</p>
+    </div>
+  </header>
+  <section class="calendar">
+    <div class="month-nav">
+      <button onclick="changeMonth(-1)" id="prevBtn">← Предыдущий</button>
+      <div class="month" id="monthLabel"></div>
+      <button onclick="changeMonth(1)" id="nextBtn">Следующий →</button>
+    </div>
+    <div class="weekdays">
+      <div>Пн</div><div>Вт</div><div>Ср</div><div>Чт</div><div>Пт</div><div>Сб</div><div>Вс</div>
+    </div>
+    <div class="calendar-grid" id="calendar"></div>
+  </section>
+  <!-- Модальное окно для ввода email -->
+  <div id="emailModal" style="display:none; position:fixed; z-index:100; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.32); align-items:center; justify-content:center;">
+    <div style="background:#fff; padding:2em; border-radius:16px; max-width:330px; margin:auto; text-align:center; box-shadow:0 6px 32px #a8c1a350;">
+      <div style="margin-bottom:1em;">Введите ваш e-mail для подтверждения бронирования:</div>
+      <input id="emailInput" type="email" placeholder="your@email.com" style="width:85%; padding:0.7em; border-radius:9px; border:1px solid #ccc; font-size:1em;" required />
+      <div id="emailError" style="color:#d24d42; font-size:0.95em; margin:0.6em 0; display:none;">Пожалуйста, введите корректный e-mail.</div>
+      <button id="emailConfirmBtn" style="margin-top:1em; background:#A8C1A3; color:#fff; padding:0.7em 2em; border:none; border-radius:8px; font-size:1.08em; cursor:pointer;">Подтвердить</button>
+      <div>
+        <button onclick="closeModal()" style="background:none; color:#A8C1A3; border:none; margin-top:1em; cursor:pointer; font-size:1em;">Отмена</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxQ7cpMt0LbVVHrmORC0wCE-tCuu4AOBX6Y82bR-kwKTCzDdhzRY_TWvFFEv_b73p4-3g/exec";
+    const monthNames = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+    const today = new Date();
+    let current = new Date(today.getFullYear(), today.getMonth(), 1);
+    let allSlots = [];
+    let pendingSlot = null;
+
+    async function fetchSlots() {
+      try {
+        const res = await fetch(SCRIPT_URL);
+        allSlots = await res.json();
+        renderCalendar();
+      } catch (err) {
+        allSlots = [];
+        renderCalendar();
+      }
+    }
+
+    function changeMonth(offset) {
+      const next = new Date(current.getFullYear(), current.getMonth() + offset, 1);
+      if (next.getFullYear() < today.getFullYear() ||
+          (next.getFullYear() === today.getFullYear() && next.getMonth() < today.getMonth())) {
+        return;
+      }
+      current = next;
+      const prevBtn = document.getElementById("prevBtn");
+      if (current.getFullYear() === today.getFullYear() && current.getMonth() === today.getMonth()) {
+        prevBtn.disabled = true;
+        prevBtn.style.opacity = 0.5;
+      } else {
+        prevBtn.disabled = false;
+        prevBtn.style.opacity = 1;
+      }
+      renderCalendar();
+    }
+
+    function renderCalendar() {
+      const monthLabel = document.getElementById('monthLabel');
+      const calendar = document.getElementById('calendar');
+      monthLabel.textContent = `${monthNames[current.getMonth()]} ${current.getFullYear()}`;
+      calendar.innerHTML = '';
+
+      const firstDay = new Date(current.getFullYear(), current.getMonth(), 1);
+      const startDay = (firstDay.getDay() + 6) % 7;
+      for (let i = 0; i < startDay; i++) {
+        const filler = document.createElement('div');
+        calendar.appendChild(filler);
+      }
+
+      const daysInMonth = new Date(current.getFullYear(), current.getMonth() + 1, 0).getDate();
+      for (let day = 1; day <= daysInMonth; day++) {
+        const el = document.createElement('div');
+        el.className = 'day';
+        const dateLabel = document.createElement('div');
+        dateLabel.className = 'date';
+        dateLabel.textContent = day;
+        el.appendChild(dateLabel);
+
+        if (today.getDate() === day && today.getMonth() === current.getMonth() && today.getFullYear() === current.getFullYear()) {
+          el.classList.add('today');
+        }
+
+        const dayKey = `${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const daySlots = allSlots.filter(s => s.date === dayKey);
+
+        daySlots.forEach(slotInfo => {
+          const slot = document.createElement('div');
+          slot.className = 'slot';
+          slot.textContent = slotInfo.time;
+          slot.onclick = () => {
+            pendingSlot = slotInfo;
+            openModal();
+          };
+          el.appendChild(slot);
+        });
+
+        calendar.appendChild(el);
+      }
+    }
+
+    // Модалка
+    function openModal() {
+      document.getElementById('emailModal').style.display = 'flex';
+      document.getElementById('emailInput').value = '';
+      document.getElementById('emailError').style.display = 'none';
+    }
+    function closeModal() {
+      document.getElementById('emailModal').style.display = 'none';
+      pendingSlot = null;
+    }
+    document.getElementById('emailConfirmBtn').onclick = async function () {
+      const email = document.getElementById('emailInput').value.trim();
+      const errorDiv = document.getElementById('emailError');
+      if (!email || !/^[^@]+@[^@]+\.[^@]+$/.test(email)) {
+        errorDiv.style.display = 'block';
+        return;
+      }
+      errorDiv.style.display = 'none';
+      closeModal();
+      // Запрос бронирования с email!
+      await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({ date: pendingSlot.date, time: pendingSlot.time, email: email }),
+        headers: { "Content-Type": "application/json" }
+      });
+      alert(`✅ Вы записаны на ${pendingSlot.date} ${pendingSlot.time}\n📧 Подтверждение отправлено на ваш email: ${email}`);
+      fetchSlots();
+    };
+
+    fetchSlots();
+  </script>
+</body>
+</html>
